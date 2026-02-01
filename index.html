@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>Planificador - Carga y Personal con Ajuste de Eficiencia</title>
+    <style>
+        :root { --primary: #1e293b; --accent: #3b82f6; --success: #22c55e; --danger: #ef4444; }
+        body { font-family: 'Segoe UI', sans-serif; background: #f8fafc; padding: 20px; color: var(--primary); }
+        .container { max-width: 1400px; margin: auto; display: grid; grid-template-columns: 320px 1fr; gap: 20px; }
+        
+        .dashboard { display: grid; grid-template-columns: repeat(2, 1fr); gap: 15px; margin-bottom: 20px; }
+        .stat-card { background: white; padding: 15px; border-radius: 10px; border: 1px solid #e2e8f0; text-align: center; box-shadow: 0 2px 4px rgba(0,0,0,0.05); }
+        .stat-card h4 { margin: 0; font-size: 0.8em; color: #64748b; text-transform: uppercase; }
+        .stat-card div { font-size: 1.8em; font-weight: bold; color: var(--primary); margin-top: 5px; }
+        .stat-card.highlight { border-top: 4px solid var(--accent); }
+
+        .sidebar { background: white; padding: 20px; border-radius: 12px; border: 1px solid #e2e8f0; height: fit-content; }
+        .main-content { background: white; padding: 25px; border-radius: 12px; border: 1px solid #e2e8f0; }
+        .machine-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+        .machine-row input { width: 45px; padding: 4px; border: 1px solid #cbd5e1; border-radius: 4px; }
+        .planner-box { background: #f1f5f9; padding: 20px; border-radius: 8px; margin-bottom: 25px; border-left: 5px solid var(--accent); }
+        
+        .input-group { margin-bottom: 15px; }
+        .input-group label { display: block; font-size: 0.85em; font-weight: bold; margin-bottom: 5px; }
+        .input-group input, .input-group select { width: 100%; padding: 8px; border: 1px solid #cbd5e1; border-radius: 4px; box-sizing: border-box; }
+
+        table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+        th { background: #1e293b; color: white; padding: 12px; font-size: 0.85em; }
+        td { padding: 12px; border-bottom: 1px solid #f1f5f9; text-align: center; }
+        .staff-highlight { font-weight: bold; color: #1e40af; background: #dbeafe; padding: 4px 8px; border-radius: 4px; }
+        
+        button { cursor: pointer; padding: 10px 15px; border-radius: 4px; border: none; font-weight: bold; }
+        .btn-add { background: var(--accent); color: white; }
+        .btn-clear { background: var(--danger); color: white; margin-top: 10px; width: 100%; }
+        .item-programado { display: flex; justify-content: space-between; background: white; padding: 8px; margin-bottom: 5px; border-radius: 4px; border: 1px solid #e2e8f0; }
+        .btn-del { background: none; color: var(--danger); font-size: 1.2em; padding: 0 5px; }
+        #modalDecision { display: none; position: fixed; z-index: 100; left: 0; top: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); }
+        .modal-content { background: white; margin: 15% auto; padding: 30px; border-radius: 15px; width: 400px; text-align: center; }
+    </style>
+</head>
+<body>
+
+<div id="modalDecision">
+    <div class="modal-content">
+        <h3>Componente EYE</h3>
+        <p>¿Se maquinará el componente EYE?</p>
+        <div style="display: flex; justify-content: center; gap: 20px; margin-top: 20px;">
+            <button class="btn-add" onclick="decisionMakeBuy(true)" style="background:#2563eb">Sí, Maquinar</button>
+            <button class="btn-add" onclick="decisionMakeBuy(false)" style="background:#64748b">No, Comprar</button>
+        </div>
+    </div>
+</div>
+
+<div class="container">
+    <div class="sidebar">
+        <h3>1. Recursos</h3>
+        <div id="machineList"></div>
+        <hr>
+        <div class="input-group">
+            <label>Horas por Turno:</label>
+            <select id="turnos" onchange="actualizarPlan()">
+                <option value="8.5">8.5 hrs (1 Turno)</option>
+                <option value="16.5">16.5 hrs (2 Turnos)</option>
+            </select>
+        </div>
+        <div class="input-group">
+            <label>% Eficiencia de Trabajo:</label>
+            <input type="number" id="eficienciaObjetivo" value="85" min="1" max="100" oninput="actualizarPlan()">
+            <small style="color: #64748b;">(Afecta el cálculo de Personal HH)</small>
+        </div>
+    </div>
+
+    <div class="main-content">
+        <div class="dashboard">
+            <div class="stat-card highlight">
+                <h4>Personal Requerido (HH)</h4>
+                <div id="dashPersonal">0.00</div>
+            </div>
+            <div class="stat-card highlight">
+                <h4>Kits Totales (Sin EYE)</h4>
+                <div id="dashKits">0</div>
+            </div>
+        </div>
+
+        <div class="planner-box">
+            <h3>2. Programación</h3>
+            <div style="display: flex; gap: 15px; align-items: flex-end;">
+                <div><label>Parte:</label><br><select id="partSelector" style="width: 220px; padding: 8px;"></select></div>
+                <div><label>Cantidad:</label><br><input type="number" id="cantidad" value="100" style="width: 80px; padding: 8px;"></div>
+                <button class="btn-add" onclick="procesarEntrada()">+ Añadir</button>
+            </div>
+            <div id="listaProgramada" style="margin-top: 15px;"></div>
+            <button class="btn-clear" onclick="limpiarPlan()">Borrar Plan</button>
+        </div>
+
+        <h3>3. Carga y Personal</h3>
+        <table>
+            <thead>
+                <tr>
+                    <th>Área</th>
+                    <th>Ajuste</th>
+                    <th>Producción</th>
+                    <th>Carga Total</th>
+                    <th>Uso % Máquina</th>
+                    <th style="background:#1e40af">Personal (HH)</th>
+                </tr>
+            </thead>
+            <tbody id="resultadoTabla"></tbody>
+        </table>
+    </div>
+</div>
+
+<script>
+    const inventario = [
+        { id: "packing", nombre: "Packing", cant: 3 },
+        { id: "labeled", nombre: "Labeled", cant: 2 },
+        { id: "polished", nombre: "Polished", cant: 2 },
+        { id: "welding", nombre: "Welding", cant: 2 },
+        { id: "press", nombre: "Press", cant: 1 },
+        { id: "press80", nombre: "Press 80T", cant: 1 },
+        { id: "marker", nombre: "Marker", cant: 2 },
+        { id: "lather", nombre: "Lather", cant: 3 },
+        { id: "saw", nombre: "Saw", cant: 1 }
+    ];
+
+    const datosMaestros = [
+        { id: "A", std: { packing: 0.25, labeled: 0.164, polished: 0.21022, welding: 0.185, press: 0.07951, press80: 0.00958, marker: 0.187, lather: 0.53, saw: 0.1155 }, ajuste: { packing: 0.166, labeled: 0.5, polished: 2.5, welding: 4.5, press: 2.5, press80: 1.5, marker: 0.333, lather: 8, saw: 0.16 } },
+        { id: "B", std: { packing: 0.25, labeled: 0.167, polished: 0.21022, welding: 0.141, press: 0.07951, press80: 0.01916, marker: 0.187, lather: 0.53, saw: 0.1155 }, ajuste: { packing: 0.166, labeled: 0.5, polished: 2.5, welding: 4.5, press: 2.5, press80: 1.5, marker: 0.333, lather: 8, saw: 0.16 } },
+        { id: "C", std: { packing: 0.17819, marker: 0.12537, lather: 0.6507, saw: 0.0605 }, ajuste: { packing: 0.166, welding: 1.5, marker: 0.5, lather: 8, saw: 0.16 } },
+        { id: "D", std: { packing: 0.25, labeled: 0.2019, polished: 0.143, welding: 0.18246, press: 0.11111, press80: 0.0183, marker: 0.127, lather: 0.157, saw: 0.0385 }, ajuste: { packing: 0.166, labeled: 0.5, polished: 2.5, welding: 6, press: 2.5, press80: 1.5, marker: 0.333, lather: 4, saw: 0.16 } },
+        { id: "E", std: { marker: 0.06004, lather: 0.523 }, ajuste: { marker: 0.25, lather: 6.5 } },
+        { id: "F", std: { packing: 0.155, labeled: 0.19, polished: 0.21569, welding: 0.25, press: 0.11111, press80: 0.01506, marker: 0.127, lather: 0.157, saw: 0.0385 }, ajuste: { packing: 0.166, labeled: 0.5, polished: 2.5, welding: 4.5, press: 2.5, press80: 1.5, marker: 0.333, lather: 3, saw: 0.16 } },
+        { id: "G", std: { packing: 0.13, marker: 0.1008, lather: 0.0933, saw: 0.022 }, ajuste: { packing: 0.166, welding: 1.5, marker: 0.5, lather: 8, saw: 0.16 } },
+        { id: "H", std: { marker: 0.06004, lather: 0.523 }, ajuste: { marker: 0.25, lather: 6.5 } },
+        { id: "I", std: { packing: 0.155, labeled: 0.19, polished: 0.21569, welding: 0.25, press: 0.11111, press80: 0.01506, marker: 0.127, lather: 0.157, saw: 0.0385 }, ajuste: { packing: 0.166, labeled: 0.5, polished: 2.5, welding: 6, press: 2.5, press80: 1.5, marker: 0.333, lather: 3, saw: 0.16 } },
+        { id: "J", std: { packing: 0.13, marker: 0.1008, lather: 0.0933, saw: 0.022 }, ajuste: { packing: 0.166, welding: 1.5, marker: 0.5, lather: 8, saw: 0.16 } },
+        { id: "K", std: { packing: 0.073, labeled: 0.125, polished: 0.13, welding: 0.09884, marker: 0.07166, lather: 0.07364, saw: 0.02544 }, ajuste: { packing: 0.166, labeled: 0.5, polished: 2.5, welding: 1.5, marker: 0.3333, lather: 2, saw: 0.16 } },
+        { id: "L", std: { packing: 0.0474, labeled: 0.06257, polished: 0.21569, welding: 0.11, press: 0.0125, press80: 0.01009, marker: 0.5, lather: 0.0134, saw: 0.0385 }, ajuste: { packing: 0.166, labeled: 0.5, welding: 1.5, press: 2.5, press80: 1.5, marker: 0.5, lather: 3, saw: 0.16 } },
+        { id: "M", std: { packing: 0.05833, welding: 0.075, marker: 0.125, lather: 0.54, saw: 0.069 }, ajuste: { packing: 0.166, welding: 1.5, marker: 0.3333, lather: 6.5, saw: 0.16 } }
+    ];
+
+    let programaSemanal = [];
+    let tempPendiente = null;
+
+    function iniciar() {
+        const sidebar = document.getElementById('machineList');
+        inventario.forEach(m => {
+            sidebar.innerHTML += `<div class="machine-row"><label>${m.nombre}:</label><input type="number" id="num_${m.id}" value="${m.cant}" oninput="actualizarPlan()"></div>`;
+        });
+        const selector = document.getElementById('partSelector');
+        datosMaestros.forEach(d => {
+            let opt = document.createElement('option'); opt.value = d.id; opt.textContent = "Parte " + d.id; selector.appendChild(opt);
+        });
+        actualizarPlan();
+    }
+
+    function procesarEntrada() {
+        const id = document.getElementById('partSelector').value;
+        const cant = parseInt(document.getElementById('cantidad').value);
+        if (cant <= 0) return;
+
+        // Lógica de EYE: D y F requieren E (EYE ACSR), I requiere H (EYE ACSS)
+        if (id === "D" || id === "F" || id === "I") { 
+            abrirModal(id === "I" ? "H" : "E", id, cant); 
+            return;
+        }
+        agregarALista(id, cant);
+    }
+
+    function abrirModal(eyeId, originalId, cant) {
+        tempPendiente = { eyeId, originalId, cant };
+        document.getElementById('modalDecision').style.display = 'block';
+    }
+
+    function decisionMakeBuy(maquinar) {
+        agregarALista(tempPendiente.originalId, tempPendiente.cant);
+        if (maquinar) agregarALista(tempPendiente.eyeId, tempPendiente.cant);
+        document.getElementById('modalDecision').style.display = 'none';
+        tempPendiente = null;
+    }
+
+    function agregarALista(id, cant) {
+        programaSemanal.push({ id, cant });
+        renderLista(); actualizarPlan();
+    }
+
+    function eliminarDeLista(index) {
+        programaSemanal.splice(index, 1);
+        renderLista(); actualizarPlan();
+    }
+
+    function limpiarPlan() {
+        programaSemanal = []; renderLista(); actualizarPlan();
+    }
+
+    function renderLista() {
+        const div = document.getElementById('listaProgramada');
+        div.innerHTML = programaSemanal.length === 0 ? '<p style="color:#94a3b8">Plan vacío.</p>' : '';
+        programaSemanal.forEach((item, index) => {
+            div.innerHTML += `<div class="item-programado"><span><b>Parte ${item.id}</b> | ${item.cant} pzas</span><button class="btn-del" onclick="eliminarDeLista(${index})">×</button></div>`;
+        });
+    }
+
+    function actualizarPlan() {
+        const hrsTurno = parseFloat(document.getElementById('turnos').value);
+        const eficienciaUser = parseFloat(document.getElementById('eficienciaObjetivo').value) / 100;
+        const hrsDisponiblesPersona = (hrsTurno * 5) * eficienciaUser;
+        
+        const tbody = document.getElementById('resultadoTabla');
+        tbody.innerHTML = "";
+
+        let totalHHGeneral = 0;
+        let totalKits = 0;
+
+        inventario.forEach(m => {
+            let ajusteArea = 0; let prodArea = 0;
+            programaSemanal.forEach(prog => {
+                const maestro = datosMaestros.find(d => d.id === prog.id);
+                ajusteArea += (maestro.ajuste[m.id] || 0);
+                prodArea += (maestro.std[m.id] || 0) * prog.cant;
+            });
+
+            const totalHrs = ajusteArea + prodArea;
+            const numMaquinas = parseInt(document.getElementById(`num_${m.id}`).value) || 0;
+            const capSemanalBase = hrsTurno * numMaquinas * 5;
+            const porcentajeUso = capSemanalBase > 0 ? (totalHrs / capSemanalBase * 100) : 0;
+            const hhNecesaria = totalHrs / hrsDisponiblesPersona;
+
+            totalHHGeneral += hhNecesaria;
+
+            tbody.innerHTML += `
+                <tr>
+                    <td style="text-align:left; font-weight:bold">${m.nombre}</td>
+                    <td>${ajusteArea.toFixed(2)}</td>
+                    <td>${prodArea.toFixed(2)}</td>
+                    <td style="color:var(--accent); font-weight:bold">${totalHrs.toFixed(2)}</td>
+                    <td style="font-weight:bold; color:${porcentajeUso > 100 ? 'red' : 'green'}">${porcentajeUso.toFixed(1)}%</td>
+                    <td><span class="staff-highlight">${hhNecesaria.toFixed(2)}</span></td>
+                </tr>`;
+        });
+
+        programaSemanal.forEach(item => { if (item.id !== "E" && item.id !== "H") totalKits += item.cant; });
+
+        document.getElementById('dashPersonal').innerText = totalHHGeneral.toFixed(2);
+        document.getElementById('dashKits').innerText = totalKits.toLocaleString();
+    }
+
+    window.onload = iniciar;
+</script>
+</body>
+</html>
